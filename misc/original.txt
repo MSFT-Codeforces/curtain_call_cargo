@@ -1,0 +1,101 @@
+**Problem Statement**
+Vasya has \(n\) books numbered from \(1\) to \(n\) stacked in one pile. The order of books in the stack is given by an array \(a\): the top book is \(a_1\), the next is \(a_2\), and the bottom one is \(a_n\). All values in \(a\) are distinct.
+
+Vasya wants to put all books into his backpack in exactly \(n\) steps. In step \(i\), he chooses the book with number \(b_i\) (all values in \(b\) are also distinct):
+
+- If book \(b_i\) is still in the stack, Vasya takes this book and **all books above it** (i.e., from the current top down to \(b_i\)) and puts them into the backpack.
+- If book \(b_i\) is already in the backpack, he does nothing in this step.
+
+For each step \(i\), output how many books Vasya puts into the backpack during that step.
+
+**Input Format**
+- The first line contains one integer \(n\) \((1 \le n \le 2 \cdot 10^5)\) — the number of books.
+- The second line contains \(n\) integers \(a_1, a_2, \dots, a_n\) — the stack order from top to bottom.
+- The third line contains \(n\) integers \(b_1, b_2, \dots, b_n\) — the order in which Vasya wants to take books.
+
+All numbers in \(a\) are distinct, and all numbers in \(b\) are distinct.
+
+**Output Format**
+Print \(n\) integers. The \(i\)-th integer must equal the number of books moved to the backpack during step \(i\).
+
+**Examples**
+Sample Input 1
+```
+3
+1 2 3
+2 1 3
+```
+Sample Output 1
+```
+2 0 1
+```
+
+Sample Input 2
+```
+5
+3 1 4 2 5
+4 5 1 3 2
+```
+Sample Output 2
+```
+3 2 0 0 0
+```
+
+Sample Input 3
+```
+6
+6 5 4 3 2 1
+6 5 3 4 2 1
+```
+Sample Output 3
+```
+1 1 2 0 1 1
+```
+
+**Editorial**
+Maintain:
+- A pointer \(j\) — the position of the current topmost book that is still in the stack (we scan array \(a\) from top to bottom).
+- A boolean array `in` where `in[x] = true` means book \(x\) has already been moved into the backpack.
+
+Process steps in order \(b_1, b_2, \dots, b_n\):
+- If `in[b_i]` is already true, then book \(b_i\) is not in the stack anymore, so the answer is \(0\).
+- Otherwise, we repeatedly take books from the top of the current stack: mark `in[a[j]] = true`, increment \(j\), and count how many books were taken, until we have taken \(b_i\). The number of marked books in this loop is exactly the number of books moved at step \(i\).
+
+Since pointer \(j\) only increases from \(0\) to \(n\) once overall, the total complexity is \(O(n)\).
+
+**Code**
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int n;
+    cin >> n;
+    vector<int> a(n), b(n);
+    for (int i = 0; i < n; i++) {
+        cin >> a[i];
+        --a[i]; // to 0-based
+    }
+    for (int i = 0; i < n; i++) {
+        cin >> b[i];
+        --b[i]; // to 0-based
+    }
+
+    vector<bool> in(n, false); // already moved to backpack
+    int j = 0;
+
+    for (int i = 0; i < n; i++) {
+        int ans = 0;
+        while (!in[b[i]]) {
+            in[a[j]] = true;
+            j++;
+            ans++;
+        }
+        cout << ans << (i + 1 == n ? '\n' : ' ');
+    }
+    return 0;
+}
+```

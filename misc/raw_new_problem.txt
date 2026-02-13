@@ -1,0 +1,300 @@
+## Problem: Stack–Backpack Shuffle
+
+Vasya has \(n\) books numbered \(1..n\). Book \(i\) has weight \(w_i\).
+
+Initially, all books are in one **stack**. The order from **top to bottom** is a permutation
+\(a_1,a_2,\dots,a_n\) (so the top book is \(a_1\)).
+
+Vasya also has an initially empty **backpack**, which also behaves like a **stack**. We will also describe the backpack order from **top to bottom**.
+
+You must process \(m\) operations of two types:
+
+- **`T x`** (take):
+  - If book \(x\) is currently in the stack, Vasya removes book \(x\) **and all books above it** from the stack and puts them into the backpack **one by one from top to bottom**.
+  - If book \(x\) is not in the stack (i.e. it is in the backpack), nothing happens.
+
+- **`R k`** (return):
+  - Vasya takes up to \(k\) books from the **top of the backpack** and puts them onto the **top of the stack**, one by one.
+  - If the backpack has fewer than \(k\) books, he returns all of them.
+
+For each operation, output:
+1) how many books were moved, and  
+2) the total weight of the moved books.
+
+### Important order note
+If the current stack (top→bottom) is \([s_1,s_2,\dots]\) and you do `T x` where \(x=s_t\), then books \(s_1,s_2,\dots,s_t\) are pushed into the backpack in this order, so they appear on the backpack (top→bottom) as \([s_t,s_{t-1},\dots,s_1]\).
+
+Similarly, `R k` reverses the returned block due to stack pop/push behavior.
+
+---
+
+## Input Format
+- First line: two integers \(n, m\) \((1 \le n,m \le 2\cdot 10^5)\)
+- Second line: \(n\) integers \(a_1..a_n\) — a permutation of \(1..n\) (stack top to bottom)
+- Third line: \(n\) integers \(w_1..w_n\) \((1 \le w_i \le 10^9)\)
+- Next \(m\) lines: operations of form  
+  - `T x` where \(1 \le x \le n\), or  
+  - `R k` where \(0 \le k \le 2\cdot 10^5\)
+
+## Output Format
+Print \(m\) lines. Each line must contain two integers:
+`moved_count moved_weight_sum`.
+
+---
+
+## Editorial / Solution
+
+We need to maintain two dynamic sequences:
+
+- `S`: the stack order (top→bottom)
+- `B`: the backpack order (top→bottom)
+
+Operations require:
+- Cut a prefix of `S` up to a specific element \(x\), reverse that prefix, and prepend it to `B`.
+- Cut a prefix of `B` of length \(k\), reverse it, and prepend it to `S`.
+- Query moved count and moved weight sum of the moved block.
+- Determine whether book \(x\) is currently in `S` and find its current position (rank) in `S`.
+
+This can be done with an **implicit treap** (randomized BST by position) for each sequence:
+- Each node = one book.
+- Maintain in each node:
+  - `sz`: subtree size,
+  - `sum`: subtree sum of weights,
+  - `rev`: lazy flag to reverse a subtree,
+  - pointers `l`, `r`,
+  - and a **parent pointer** `p` to compute ranks.
+- Two treap roots are kept:
+  - `S` for the stack,
+  - `B` for the backpack.
+
+### Key treap operations
+- `split(t, k)`: splits treap `t` into `(a, b)` where `a` has first `k` nodes (by position), `b` has the rest.
+- `merge(a, b)`: merges two treaps where all nodes of `a` come before all nodes of `b`.
+- Lazy reversal:
+  - toggling `rev` on a subtree reverses its sequence.
+  - `push()` propagates pending reversals when needed.
+- Rank of a node \(v\) (1-indexed):
+  - push reversals along the path from root to \(v\),
+  - then compute rank using subtree sizes and walking up via parent pointers.
+
+### Processing operations
+
+#### Operation `T x`
+1. If the root containing node \(x\) is not `S`, output `0 0`.
+2. Let \(k = \text{rank}(x)\) in `S`.
+3. Split `S` into `pref` (first \(k\) books) and `rest`.
+4. Moved count = \(k\), moved weight = `sum(pref)`.
+5. Reverse `pref` (toggle lazy `rev`).
+6. `B = merge(pref, B)`, `S = rest`.
+7. Output moved count and moved weight.
+
+#### Operation `R k`
+1. Let \(t = \min(k, size(B))\).
+2. Split `B` into `seg` (first \(t\)) and `remain`.
+3. Moved count = \(t\), moved weight = `sum(seg)`.
+4. Reverse `seg`.
+5. `S = merge(seg, S)`, `B = remain`.
+6. Output moved count and moved weight.
+
+### Correctness
+- Splitting takes exactly the top block to move.
+- Reversal models the effect of pushing/popping stacks.
+- Weight sums come from treap subtree sums and are unaffected by reversal.
+- Each operation uses \(O(\log n)\) treap splits/merges and rank computation.
+
+### Complexity
+- Each operation: \(O(\log n)\).
+- Total: \(O((n+m)\log n)\), fits limits.
+
+---
+
+## Reference Implementation (C++17)
+
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct Node {
+    int id;
+    long long w = 0;
+    long long sum = 0;
+    int sz = 1;
+    uint64_t pr = 0;
+    bool rev = false;
+    Node *l = nullptr, *r = nullptr, *p = nullptr;
+};
+
+static uint64_t seed_ = chrono::steady_clock::now().time_since_epoch().count();
+static uint64_t splitmix64() {
+    uint64_t x = (seed_ += 0x9e3779b97f4a7c15ULL);
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+
+static inline int getsz(Node* t) { return t ? t->sz : 0; }
+static inline long long getsum(Node* t) { return t ? t->sum : 0LL; }
+
+static inline void pull(Node* t) {
+    if (!t) return;
+    t->sz = 1 + getsz(t->l) + getsz(t->r);
+    t->sum = t->w + getsum(t->l) + getsum(t->r);
+}
+
+static inline void apply_rev(Node* t) {
+    if (!t) return;
+    t->rev ^= 1;
+}
+
+static inline void push(Node* t) {
+    if (!t || !t->rev) return;
+    t->rev = false;
+    swap(t->l, t->r);
+    if (t->l) apply_rev(t->l);
+    if (t->r) apply_rev(t->r);
+}
+
+static Node* merge_treap(Node* a, Node* b) {
+    if (!a) { if (b) b->p = nullptr; return b; }
+    if (!b) { if (a) a->p = nullptr; return a; }
+    push(a); push(b);
+    if (a->pr < b->pr) {
+        a->r = merge_treap(a->r, b);
+        if (a->r) a->r->p = a;
+        pull(a);
+        a->p = nullptr;
+        return a;
+    } else {
+        b->l = merge_treap(a, b->l);
+        if (b->l) b->l->p = b;
+        pull(b);
+        b->p = nullptr;
+        return b;
+    }
+}
+
+// split by first k nodes: (a = first k, b = rest)
+static void split_treap(Node* t, int k, Node* &a, Node* &b) {
+    if (!t) { a = b = nullptr; return; }
+    push(t);
+    if (getsz(t->l) >= k) {
+        split_treap(t->l, k, a, t->l);
+        if (t->l) t->l->p = t;
+        b = t;
+        b->p = nullptr;
+        pull(b);
+    } else {
+        split_treap(t->r, k - getsz(t->l) - 1, t->r, b);
+        if (t->r) t->r->p = t;
+        a = t;
+        a->p = nullptr;
+        pull(a);
+    }
+}
+
+static Node* get_root(Node* v) {
+    while (v && v->p) v = v->p;
+    return v;
+}
+
+// Push reversals along path root->v so that left/right pointers are correct.
+static void push_path_to(Node* v) {
+    vector<Node*> path;
+    for (Node* cur = v; cur; cur = cur->p) path.push_back(cur);
+    for (int i = (int)path.size() - 1; i >= 0; --i) push(path[i]);
+}
+
+// 1-indexed rank of node v in its current treap
+static int rank_in_treap(Node* v) {
+    push_path_to(v);
+    int res = getsz(v->l) + 1;
+    Node* cur = v;
+    while (cur->p) {
+        if (cur == cur->p->r) res += getsz(cur->p->l) + 1;
+        cur = cur->p;
+    }
+    return res;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int n, m;
+    cin >> n >> m;
+
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    vector<long long> w(n + 1);
+    for (int i = 1; i <= n; i++) cin >> w[i];
+
+    vector<Node> pool(n + 1);
+    vector<Node*> ptr(n + 1, nullptr);
+    for (int i = 1; i <= n; i++) {
+        pool[i].id = i;
+        pool[i].w = w[i];
+        pool[i].sum = w[i];
+        pool[i].sz = 1;
+        pool[i].pr = splitmix64();
+        pool[i].rev = false;
+        pool[i].l = pool[i].r = pool[i].p = nullptr;
+        ptr[i] = &pool[i];
+    }
+
+    Node* S = nullptr; // stack (top -> bottom)
+    Node* B = nullptr; // backpack (top -> bottom)
+
+    // Build initial stack in order a1..an (top to bottom)
+    for (int i = 0; i < n; i++) {
+        S = merge_treap(S, ptr[a[i]]);
+    }
+
+    for (int qi = 0; qi < m; qi++) {
+        char type;
+        long long val;
+        cin >> type >> val;
+
+        if (type == 'T') {
+            int x = (int)val;
+            Node* vx = ptr[x];
+
+            if (get_root(vx) != S) {
+                cout << 0 << " " << 0 << "\n";
+                continue;
+            }
+
+            int k = rank_in_treap(vx);
+            Node *pref = nullptr, *rest = nullptr;
+            split_treap(S, k, pref, rest);
+
+            long long movedW = getsum(pref);
+            apply_rev(pref);          // reverse moved block due to stack pushes
+            B = merge_treap(pref, B); // put on top of backpack
+            S = rest;
+
+            cout << k << " " << movedW << "\n";
+        } else { // 'R'
+            int k = (int)val;
+            int t = min(k, getsz(B));
+
+            if (t == 0) {
+                cout << 0 << " " << 0 << "\n";
+                continue;
+            }
+
+            Node *seg = nullptr, *remain = nullptr;
+            split_treap(B, t, seg, remain);
+
+            long long movedW = getsum(seg);
+            apply_rev(seg);          // reverse due to pop from B then push to S
+            S = merge_treap(seg, S); // put on top of stack
+            B = remain;
+
+            cout << t << " " << movedW << "\n";
+        }
+    }
+
+    return 0;
+}
+```

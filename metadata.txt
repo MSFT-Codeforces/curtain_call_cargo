@@ -1,0 +1,9 @@
+# Metadata
+**Category:** - Coding
+**Topic:** - Competitive Programming
+**Subtopic:** - ["Stacks and Queues", "Trees and Tries", "Probabilistic Algorithms", "Algorithm Complexity and Big O Notation"]
+**Difficulty:** - Hard
+**Languages:** - C++
+**Number of Approaches:** - 3, ($O(nm)$ -> $O(m\sqrt{n})$ -> $O((n+m)\log n)$)
+**Number of Chains:** - 8
+**Model-Breaking:** - True

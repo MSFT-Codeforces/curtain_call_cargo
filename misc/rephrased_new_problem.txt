@@ -1,0 +1,382 @@
+## Problem: **Curtain Call Cargo**
+
+In a theater’s backstage, the stage manager prepared **\(n\)** prop crates labeled **\(1..n\)**. Crate \(i\) has mass \(w_i\).
+
+There are two vertical LIFO containers:
+
+- **Lift** (a vertical lift shaft): you can only take from the **top**.
+- **Cart** (a rolling cart with a top tray): also behaves like a **stack** (LIFO).
+
+At the beginning:
+
+- The **cart is empty**.
+- All crates are on the **lift** in a known order from **top to bottom**:
+  \[
+  a_1, a_2, \dots, a_n
+  \]
+  (this is a permutation of \(1..n\)).
+
+You must process **\(m\)** commands:
+
+### Command 1: `C x` (call)
+If crate **\(x\)** is currently somewhere on the **lift**, the manager removes crate \(x\) **and every crate above it** from the lift, taking them **from top to bottom**, and places them onto the **top of the cart**, **one by one**.
+
+If crate \(x\) is **not** on the lift (so it is already on the cart), **nothing happens**.
+
+### Command 2: `U k` (unload)
+The manager takes up to **\(k\)** crates from the **top of the cart** and places them onto the **top of the lift**, one by one.  
+If the cart has fewer than \(k\) crates, all of them are unloaded.
+
+### Output requirement
+For **each** command, print two integers:
+
+1. **how many** crates were moved
+2. the **total mass** of moved crates
+
+### Ordering note (why things reverse)
+If the lift top→bottom is \([s_1,s_2,\dots]\) and you run `C x` where \(x=s_t\), then crates \(s_1,s_2,\dots,s_t\) are pushed onto the cart in that order, so the cart top→bottom becomes:
+\[
+[s_t, s_{t-1}, \dots, s_1]
+\]
+Similarly, unloading a block from the cart back to the lift reverses that block again due to LIFO behavior.
+
+---
+
+## Input Format
+- First line: two integers \(n, m\) \((1 \le n,m \le 2\cdot 10^5)\)
+- Second line: \(n\) integers \(a_1..a_n\) — lift order from top to bottom (a permutation of \(1..n\))
+- Third line: \(n\) integers \(w_1..w_n\) — masses \((1 \le w_i \le 10^9)\)
+- Next \(m\) lines: one command:
+  - `C x` where \(1 \le x \le n\), or
+  - `U k` where \(0 \le k \le 2\cdot 10^5\)
+
+## Output Format
+Print \(m\) lines, each:
+```
+moved_count moved_mass_sum
+```
+
+---
+
+## Sample Test 1
+**Input**
+```
+5 6
+3 1 5 2 4
+10 20 30 40 50
+C 5
+C 4
+C 1
+U 2
+U 10
+C 2
+```
+
+**Output**
+```
+3 90
+2 60
+0 0
+2 60
+3 90
+4 110
+```
+
+---
+
+## Sample Test 2
+**Input**
+```
+3 4
+1 2 3
+5 6 7
+U 1
+C 2
+U 1
+C 1
+```
+
+**Output**
+```
+0 0
+2 11
+1 6
+0 0
+```
+
+---
+
+# Editorial (Solution)
+
+We must maintain two dynamic sequences:
+
+- **Lift** \(L\): top→bottom order
+- **Cart** \(C\): top→bottom order
+
+Operations do “cut a prefix, reverse it, and prepend it to the other sequence”, plus we need:
+
+- for `C x`: if crate \(x\) is in the lift, find its **current position** (rank) in \(L\)
+- output the **size** and **sum of weights** of the moved block
+
+This suggests a data structure for a sequence supporting:
+
+- split by position
+- merge sequences
+- reverse a whole segment efficiently
+- query segment sum quickly
+- find a node’s rank
+
+## Data structure: Implicit Treap (two of them)
+
+Represent each sequence as an **implicit treap** (randomized BST ordered by position, not by key).  
+Each node corresponds to one crate and stores:
+
+- `sz`: subtree size
+- `sum`: subtree mass sum
+- `rev`: lazy reversal flag
+- `l, r`: children
+- `p`: parent pointer (for rank computation)
+- heap priority `pr`
+
+### Core operations
+
+- `split(t, k)` → `(a, b)` where `a` has the first `k` nodes of `t`
+- `merge(a, b)` → concatenation (all nodes in `a` before `b`)
+- `apply_rev(t)` toggles `rev` on subtree (lazy)
+- `push(t)` propagates `rev` to children and swaps them when needed
+
+All are \(O(\log n)\) expected.
+
+### How to compute rank of crate \(x\)
+We keep a pointer to the node for each crate id. With parent pointers, we can compute a node’s rank:
+
+1. push lazy reversals on the path from root to the node (so left/right are correct)
+2. rank = size(left subtree) + 1, then walk up to root and add skipped left sizes whenever moving up from a right child
+
+### Processing commands
+
+#### Command `C x` (call)
+If crate \(x\) is not in the lift treap: output `0 0`.
+
+Otherwise:
+1. \(k = \text{rank}(x)\) in lift
+2. split lift into `(pref, rest)` by `k`
+3. moved count = `k`, moved mass = `sum(pref)`
+4. reverse `pref` (because pushing one-by-one onto another stack reverses order)
+5. cart = merge(pref, cart), lift = rest
+
+#### Command `U k` (unload)
+1. \(t = \min(k, \text{size(cart)})\)
+2. split cart into `(seg, remain)` by `t`
+3. moved count = `t`, moved mass = `sum(seg)`
+4. reverse `seg` (pop-then-push reverses block)
+5. lift = merge(seg, lift), cart = remain
+
+## Correctness sketch
+
+- `split` always extracts exactly the top block being moved (a prefix in top→bottom representation).
+- `apply_rev` matches the LIFO effect: moving items one-by-one from one stack to another reverses their order.
+- subtree `sum` gives the moved mass in \(O(1)\) per extracted treap.
+- membership check “is crate x on the lift?” is correct by comparing treap roots via parent pointers.
+
+## Complexity
+
+Each command does a constant number of treap operations and at most one rank computation:
+
+- **Expected time**: \(O(\log n)\) per command
+- **Total**: \(O((n+m)\log n)\)
+- Memory: \(O(n)\)
+
+---
+
+# Reference Implementation (C++17)
+
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+struct Node {
+    int id;
+    long long w = 0;
+    long long sum = 0;
+    int sz = 1;
+    uint64_t pr = 0;
+    bool rev = false;
+    Node *l = nullptr, *r = nullptr, *p = nullptr;
+};
+
+static uint64_t seed_ = chrono::steady_clock::now().time_since_epoch().count();
+static uint64_t splitmix64() {
+    uint64_t x = (seed_ += 0x9e3779b97f4a7c15ULL);
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+
+static inline int getsz(Node* t) { return t ? t->sz : 0; }
+static inline long long getsum(Node* t) { return t ? t->sum : 0LL; }
+
+static inline void pull(Node* t) {
+    if (!t) return;
+    t->sz = 1 + getsz(t->l) + getsz(t->r);
+    t->sum = t->w + getsum(t->l) + getsum(t->r);
+}
+
+static inline void apply_rev(Node* t) {
+    if (!t) return;
+    t->rev ^= 1;
+}
+
+static inline void push(Node* t) {
+    if (!t || !t->rev) return;
+    t->rev = false;
+    swap(t->l, t->r);
+    if (t->l) apply_rev(t->l);
+    if (t->r) apply_rev(t->r);
+}
+
+// Merge: all nodes in a come before all nodes in b
+static Node* merge_treap(Node* a, Node* b) {
+    if (!a) { if (b) b->p = nullptr; return b; }
+    if (!b) { if (a) a->p = nullptr; return a; }
+    push(a); push(b);
+    if (a->pr < b->pr) {
+        a->r = merge_treap(a->r, b);
+        if (a->r) a->r->p = a;
+        pull(a);
+        a->p = nullptr;
+        return a;
+    } else {
+        b->l = merge_treap(a, b->l);
+        if (b->l) b->l->p = b;
+        pull(b);
+        b->p = nullptr;
+        return b;
+    }
+}
+
+// Split by first k nodes: a = first k, b = rest
+static void split_treap(Node* t, int k, Node* &a, Node* &b) {
+    if (!t) { a = b = nullptr; return; }
+    push(t);
+    if (getsz(t->l) >= k) {
+        split_treap(t->l, k, a, t->l);
+        if (t->l) t->l->p = t;
+        b = t;
+        b->p = nullptr;
+        pull(b);
+    } else {
+        split_treap(t->r, k - getsz(t->l) - 1, t->r, b);
+        if (t->r) t->r->p = t;
+        a = t;
+        a->p = nullptr;
+        pull(a);
+    }
+}
+
+static Node* get_root(Node* v) {
+    while (v && v->p) v = v->p;
+    return v;
+}
+
+// Push reversals along path root->v so rank calculations see correct structure
+static void push_path_to(Node* v) {
+    vector<Node*> path;
+    for (Node* cur = v; cur; cur = cur->p) path.push_back(cur);
+    for (int i = (int)path.size() - 1; i >= 0; --i) push(path[i]);
+}
+
+// 1-indexed rank of node v inside its treap
+static int rank_in_treap(Node* v) {
+    push_path_to(v);
+    int res = getsz(v->l) + 1;
+    Node* cur = v;
+    while (cur->p) {
+        if (cur == cur->p->r) res += getsz(cur->p->l) + 1;
+        cur = cur->p;
+    }
+    return res;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int n, m;
+    cin >> n >> m;
+
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    vector<long long> w(n + 1);
+    for (int i = 1; i <= n; i++) cin >> w[i];
+
+    vector<Node> pool(n + 1);
+    vector<Node*> ptr(n + 1, nullptr);
+    for (int i = 1; i <= n; i++) {
+        pool[i].id = i;
+        pool[i].w = w[i];
+        pool[i].sum = w[i];
+        pool[i].sz = 1;
+        pool[i].pr = splitmix64();
+        pool[i].rev = false;
+        pool[i].l = pool[i].r = pool[i].p = nullptr;
+        ptr[i] = &pool[i];
+    }
+
+    Node* lift = nullptr; // top -> bottom
+    Node* cart = nullptr; // top -> bottom
+
+    // Build initial lift in order a1..an (top to bottom)
+    for (int i = 0; i < n; i++) {
+        lift = merge_treap(lift, ptr[a[i]]);
+    }
+
+    for (int qi = 0; qi < m; qi++) {
+        char type;
+        long long val;
+        cin >> type >> val;
+
+        if (type == 'C') { // call x
+            int x = (int)val;
+            Node* vx = ptr[x];
+
+            if (get_root(vx) != lift) {
+                cout << 0 << " " << 0 << "\n";
+                continue;
+            }
+
+            int k = rank_in_treap(vx);
+            Node *pref = nullptr, *rest = nullptr;
+            split_treap(lift, k, pref, rest);
+
+            long long movedW = getsum(pref);
+            apply_rev(pref);              // stack-to-stack transfer reverses order
+            cart = merge_treap(pref, cart);
+            lift = rest;
+
+            cout << k << " " << movedW << "\n";
+        } else { // unload k  (type == 'U')
+            int k = (int)val;
+            int t = min(k, getsz(cart));
+            if (t == 0) {
+                cout << 0 << " " << 0 << "\n";
+                continue;
+            }
+
+            Node *seg = nullptr, *remain = nullptr;
+            split_treap(cart, t, seg, remain);
+
+            long long movedW = getsum(seg);
+            apply_rev(seg);               // pop from cart then push to lift reverses block
+            lift = merge_treap(seg, lift);
+            cart = remain;
+
+            cout << t << " " << movedW << "\n";
+        }
+    }
+
+    return 0;
+}
+```
+

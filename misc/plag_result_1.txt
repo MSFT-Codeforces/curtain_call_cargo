@@ -1,0 +1,11 @@
+- CSES — **Substring Reversals**  
+  `https://cses.fi/problemset/task/2073/` ([cses.fi](https://cses.fi/problemset/task/2073/))
+
+- CSES — **Reversals and Sums**  
+  `https://cses.fi/problemset/task/2074/` ([cses.fi](https://cses.fi/problemset/task/2074/))
+
+- CSES — **Cut and Paste**  
+  `https://cses.fi/problemset/task/2072` ([cses.fi](https://cses.fi/problemset/task/2072))
+
+- Codeforces — **863D: Yet Another Array Queries Problem**  
+  `https://codeforces.com/problemset/problem/863/D` ([codeforces.com](https://codeforces.com/problemset/problem/863/D?utm_source=openai))

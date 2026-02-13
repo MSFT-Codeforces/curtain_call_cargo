@@ -1,0 +1,167 @@
+**[section_01]**
+Interpreting the containers, order, and commands.
+**[atomic_01_01]**
+We have $n$ uniquely labeled crates $1..n$, and each crate $i$ has a mass $w_i$. The crates are distributed between two containers: the Lift and the Cart. Both containers behave like stacks, meaning only the top crate can be removed at any time.
+
+**[atomic_01_02]**
+The Lift initially contains all crates in a known order from top to bottom: $a_1, a_2, \dots, a_n$. This sequence is a permutation of $1..n$, so every crate appears exactly once. The Cart starts empty.
+
+**[atomic_01_03]**
+A command `C x` (“call”) checks whether crate $x$ is currently on the Lift. If it is, then crate $x$ and every crate above it (i.e., a prefix of the Lift stack) are removed from the Lift, one by one from top to bottom, and pushed onto the top of the Cart.
+
+**[atomic_01_04]**
+If crate $x$ is not on the Lift (meaning it must be somewhere in the Cart), then `C x` does nothing at all. This implies we must treat membership (“where is crate $x$?”) as part of the state, not something fixed by the initial permutation.
+
+**[atomic_01_05]**
+A command `U k` (“unload”) moves up to $k$ crates from the top of the Cart to the top of the Lift. If the Cart has fewer than $k$ crates, then all crates in the Cart are moved. Moving happens one by one, always from the top of the source stack to the top of the destination stack.
+
+**[atomic_01_06]**
+For every command, we must output two values: (1) how many crates were moved and (2) the total mass of the moved crates. If a command moves no crates, the output must be `0 0`.
+
+**[atomic_01_07]**
+Because transfers are performed one-by-one between stacks, the moved block reverses order during the transfer. Concretely, moving a sequence $[s_1,s_2,\dots,s_t]$ from top to bottom onto another stack results in $[s_t,\dots,s_2,s_1]$ becoming the new top-to-bottom order of the moved portion on the destination. This reversal effect is essential for matching the LIFO behavior.
+
+---
+
+**[section_02]**
+Enumerating edge cases and test scenarios to validate behavior.
+**[atomic_02_01]**
+A key edge case is `C x` when $x$ is already on the Cart. The command must do nothing, even if $x$ is near the top of the Cart. This ensures the operation is conditional on membership in the Lift only, not on existence (the crate always exists somewhere).
+
+**[atomic_02_02]**
+Another edge case is `U k` when the Cart is empty. Regardless of $k$, the moved count and moved mass sum must be zero. Similarly, `U 0` must always move zero crates even if the Cart is non-empty.
+
+**[atomic_02_03]**
+We should test when `U k` requests more crates than the Cart currently contains. The correct behavior is to move all crates from the Cart, not to error or partially move beyond availability. This also tests that the output count equals the Cart size at that moment.
+
+**[atomic_02_04]**
+Small $n$ cases (like $n=1$) are important because they compress all logic into trivial structures: either the single crate is on the Lift or on the Cart. Sequences of commands like `C a_1`, `C a_1`, `U 1`, `U 1` help validate that repeated no-op calls and repeated empty unloads behave correctly.
+
+**[atomic_02_05]**
+We should explicitly test the reversal property across multiple moves. For example, calling a prefix to the Cart reverses it, and unloading some of it back to the Lift reverses that block again; after two transfers, the relative order of that moved block returns to its original orientation. This catches implementations that accidentally reverse twice or forget to reverse.
+
+**[atomic_02_06]**
+Weight sums can overflow 32-bit integers because $w_i$ can be up to $10^9$ and up to $2 \cdot 10^5$ crates can move in one operation. A test where many crates are moved at once with large weights ensures the printed sum matches the true total and that arithmetic is done with sufficient range.
+
+**[atomic_02_07]**
+A useful stress-style scenario is alternating commands that move large top segments: for instance, `C x` where $x$ is deep in the Lift (moving many crates to the Cart), followed by `U k` with large $k$ (moving many back). This validates that large moved counts are allowed, that the reported moved mass corresponds exactly to the moved set each time, and that ordering after repeated reversals remains consistent.
+
+---
+
+**[section_03]**
+Implementing brute-force stack simulation with explicit arrays.
+**[atomic_03_01]**
+The most naive approach is to simulate the Lift and Cart literally using containers that store crate IDs in stack order. A convenient choice is to store each stack with its top at the end of a dynamic array so that single pop/push operations are $O(1)$.
+
+**[atomic_03_02]**
+For `U k`, we repeat up to $k$ times: pop the top crate from the Cart array and push it onto the Lift array, while accumulating the moved count and the sum of the moved crates’ weights.
+
+**[atomic_03_03]**
+For `C x`, we must determine whether $x$ is present in the Lift and how deep it is. In a naive simulation, we scan through the Lift array to find $x$. If found at some depth, we pop crates one by one from the Lift until we have popped $x$, pushing each popped crate onto the Cart and accumulating count and weight sum as we go.
+
+**[atomic_03_04]**
+This approach is correct by construction because it mirrors the definition of the operations: it moves exactly the top elements one-by-one, so the reversal behavior is automatically enforced without extra logic.
+
+**[atomic_03_05]**
+The issue is performance. A single `C x` can require scanning $O(n)$ elements to find $x$, and then moving up to $O(n)$ crates one by one. In the worst case, a command costs $O(n)$ time, so over $m$ commands this becomes $O(nm)$ time and $O(n)$ space. With $n,m \le 2 \cdot 10^5$, $O(nm)$ is infeasible.
+
+---
+
+**[section_04]**
+Refining to block decomposition to reduce per-command work.
+**[atomic_04_01]**
+To avoid touching every moved crate, we can represent each stack as a list of blocks, where each block stores a contiguous run of crate IDs in a small array. Each block also stores the total weight sum of its elements, allowing quick mass reporting when a whole block is moved.
+
+**[atomic_04_02]**
+With a block size $B \approx \sqrt{n}$, a stack contains about $O(n/B)$ blocks. A transfer that moves many crates may move many full blocks at once, allowing us to “splice” blocks between the two stacks instead of moving crates individually.
+
+**[atomic_04_03]**
+Transfers reverse order, so we need to reverse the moved segment. Instead of reversing arrays explicitly, each block can have a lazy “reversed” flag indicating whether its internal order is interpreted forward or backward. When moving multiple blocks, we can also reverse the block list of the moved portion by manipulating pointers in the block list representation.
+
+**[atomic_04_04]**
+`C x` requires locating crate $x$ within the Lift. If we maintain a pointer from each crate to its current block, we can find the block quickly, but if $x$ is inside a block, we must split that block at the appropriate position. Splitting a block forces us to rebuild two smaller blocks and update crate-to-block pointers for the affected elements, which costs $O(B)$.
+
+**[atomic_04_05]**
+The resulting per-command work is typically $O(n/B)$ for moving whole blocks plus $O(B)$ for handling at most a constant number of partial blocks and pointer updates. With $B=\sqrt{n}$, this becomes $O(\sqrt{n})$ time per command and $O(n)$ space overall, which is strictly better than the brute-force $O(nm)$ time.
+
+**[atomic_04_06]**
+This still has drawbacks: the constant factors can be high due to block maintenance, repeated splits/merges, and careful handling of lazy reversals across blocks. Additionally, correctness becomes easy to compromise because a mistake in block reversal logic or pointer updates can silently corrupt the order, especially after many alternating `C` and `U` operations.
+
+---
+
+**[section_05]**
+Switching to implicit treaps to support split, merge, reverse, and sums efficiently.
+**[atomic_05_01]**
+Block decomposition reduces work but still pays about $O(\sqrt{n})$ per operation and introduces complicated case handling. The operations in this problem are inherently “sequence edits” (cut a prefix, reverse it, and prepend it elsewhere), so it is natural to use a data structure designed for fast sequence splits and concatenations: an implicit treap.
+
+**[atomic_05_02]**
+An implicit treap is a randomized balanced binary search tree where the in-order traversal defines the sequence order (here: top to bottom). Each node represents one crate. Each node stores aggregated fields over its subtree: `sz` (number of crates) and `sum` (total mass), enabling constant-time retrieval of segment size and mass once we isolate a segment.
+
+**[atomic_05_03]**
+The core operations are:
+- `split(t, k)`: produce two treaps $(a,b)$ where $a$ contains the first $k$ crates (the top $k$) and $b$ contains the rest.
+- `merge(a, b)`: concatenate two treaps where all crates of $a$ come before all crates of $b$.
+These operations run in expected $O(\log n)$ time.
+
+**[atomic_05_04]**
+To reverse an extracted segment efficiently, each node stores a lazy flag `rev`. Toggling `rev` on a subtree represents reversing that entire segment without rearranging all nodes. When needed, a `push` operation propagates this reversal downward by swapping children and passing the flag along.
+
+**[atomic_05_05]**
+We maintain two treap roots: `lift` and `cart`. Each command becomes a constant number of `split`/`merge` operations and at most one reversal toggle. This yields expected $O(\log n)$ time per command and $O(n)$ space, a strict improvement over the $O(\sqrt{n})$ per command block method.
+
+---
+
+**[section_06]**
+Computing membership and rank correctly in the presence of lazy reversals.
+**[atomic_06_01]**
+For `C x`, we need two dynamic facts: whether crate $x$ is currently on the Lift, and if so, its current position (rank) within the Lift’s top-to-bottom order. Because operations change order over time, we cannot use the initial permutation index.
+
+**[atomic_06_02]**
+We store a direct pointer to the treap node for each crate ID. If we also maintain parent pointers in nodes and keep them updated during merges and splits, then finding the root containing a node is done by walking parent pointers up to a node whose parent is null.
+
+**[atomic_06_03]**
+Membership becomes a root comparison: crate $x$ is on the Lift exactly when $\text{root}(x) = \text{lift}$. If $\text{root}(x) \ne \text{lift}$, then it must be on the Cart, so `C x` is a no-op.
+
+**[atomic_06_04]**
+Rank computation for a node uses subtree sizes: the node’s rank equals $\text{size(left)} + 1$ plus contributions from ancestors when moving up from a right child. This is standard for order-statistics in binary trees, but it assumes that “left child” truly corresponds to earlier elements in the sequence.
+
+**[atomic_06_05]**
+Lazy reversal breaks that assumption unless we push reversals along the path from the root to the node before computing rank. The refinement is to collect the ancestor path from the node to the root, then apply `push` from root down to the node. Only after that do child pointers and subtree interpretations match the logical sequence, ensuring that the computed rank and subsequent prefix split are correct.
+
+---
+
+**[section_07]**
+Applying the operations as treap transformations while preserving stack semantics.
+**[atomic_07_01]**
+We interpret each treap’s in-order sequence as “top to bottom” order of the corresponding stack. Under this interpretation, the crates that will be moved by either command are always a prefix of the source stack, so extracting the moved block reduces to a single split by length.
+
+**[atomic_07_02]**
+For `C x`, after confirming $x$ is on the Lift and obtaining $k=\text{rank}(x)$, we split `lift` into `(pref, rest)` where `pref` has the top $k$ crates. The moved count is $k$, and the moved mass is the stored subtree sum of `pref`.
+
+**[atomic_07_03]**
+We then reverse `pref` via a lazy toggle to reflect stack-to-stack transfer reversal. Finally, we prepend it to the Cart by setting `cart = merge(pref, cart)` and update the Lift to `lift = rest`.
+
+**[atomic_07_04]**
+For `U k`, we compute $t=\min(k, |cart|)$ and split `cart` into `(seg, remain)` where `seg` is the top $t$ crates. The moved count is $t$ and moved mass is `sum(seg)`. We reverse `seg` (again, due to stack transfer), then prepend to Lift: `lift = merge(seg, lift)`, and set `cart = remain`.
+
+**[atomic_07_05]**
+Explicit handling of no-op cases prevents accidental invalid operations: if `C x` finds $x$ not on the Lift, we output `0 0` without modifying either treap. If $t=0$ in `U k`, we output `0 0` and do not split or merge. This keeps the treap roots stable and avoids relying on edge behavior of helper functions.
+
+---
+
+**[section_08]**
+Validating complexity, data types, and implementation invariants for the final method.
+**[atomic_08_01]**
+Each command performs a constant number of treap operations (`split`, `merge`, and lazy reversal) plus at most one rank computation. Each is expected $O(\log n)$, so total expected time is $O((n+m)\log n)$ with $O(n)$ space. This strictly improves on the earlier $O(m\sqrt{n})$ and $O(nm)$ approaches.
+
+**[atomic_08_02]**
+Mass sums must be stored and computed in 64-bit integers. The maximum possible moved mass sum can reach $2 \cdot 10^5 \cdot 10^9 = 2 \cdot 10^{14}$, which exceeds 32-bit range. Subtree `sum` and printed results must therefore use `long long` (or equivalent 64-bit types).
+
+**[atomic_08_03]**
+Randomized priorities must be well-distributed to keep the treap balanced in expectation. A 64-bit generator reduces collision risk and helps avoid degenerate shapes that could otherwise increase recursion depth and slow down operations.
+
+**[atomic_08_04]**
+Parent pointers are not just a convenience; they are required for membership and rank. After every merge and split, parent pointers for affected children must be updated consistently, and roots must have null parents. If this invariant is violated, root detection can misclassify which container a crate belongs to, causing `C x` to perform incorrect no-ops or incorrect moves.
+
+**[atomic_08_05]**
+Lazy reversal invariants must be respected: before using child pointers for order-dependent logic (like rank or split decisions), all relevant pending `rev` flags must be pushed down along the accessed path. This is the key correctness safeguard when combining reversals with order-statistics, and it prevents subtle bugs where the computed “prefix up to crate $x$” is not actually the top block intended by the operation.

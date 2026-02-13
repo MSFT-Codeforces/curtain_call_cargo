@@ -1,0 +1,15 @@
+{
+  "original": "https://www.codeforces.com/problemset/problem/1073/B",
+  "title": "Curtain Call Cargo",
+  "tags": [
+    "Stacks and Queues",
+    "Trees and Tries",
+    "Probabilistic Algorithms",
+    "Algorithm Complexity and Big O Notation"
+  ],
+  "model_breaking": true,
+  "time": 2,
+  "space": 32,
+  "new_colab_link": "https://colab.research.google.com/drive/1SCMuEGwRzvRESURtvbGnXgqVApDZv0ac",
+  "github_link": "https://github.com/MSFT-Codeforces/curtain_call_cargo"
+}

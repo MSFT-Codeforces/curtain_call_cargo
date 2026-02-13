@@ -1,0 +1,51 @@
+## Corrected reasoning (with minor factual fixes)
+
+### 1) Input range boundaries (min/max)
+- **Minimum sizes**: `n=1`, `m=1`.
+  - `C 1` moves 1 crate (if on lift).
+  - `U 0` must always move `0 0` and not change state.
+  - `U k` when cart is empty must move `0 0`.
+- **Maximum sizes**: `n=2e5`, `m=2e5` to catch \(O(nm)\) / per-command linear scans.
+- **`k` extremes**: `k=0`, `k` very large (e.g., `2e5`) where actual moved is `min(k, cart_size)`.
+- **Weight extremes / overflow**:
+  - `w_i=1` vs `w_i=1e9`.
+  - Per-command moved mass can be as large as `n * 1e9 ≤ 2e14`, so 64-bit is required.
+
+### 2) Structural edge cases (state / order patterns)
+- **Initial lift order interpretations**:
+  - Use permutations where top/bottom are unambiguous to catch “read order backwards” bugs (`a1` is top).
+- **Empty-stack situations** (important “empty” edge case):
+  - Lift can become empty after `C` on the bottom crate.
+  - Cart can become empty after unloading everything.
+- **`C x` position cases on the lift**:
+  - `x` at the **top** → moves exactly 1.
+  - `x` at the **bottom** → moves all crates currently on the lift.
+  - `x` **not on the lift** (therefore in the cart) → must be a no-op (`0 0`).
+- **Equality/duplicates clarification**:
+  - Crate labels are a permutation (no duplicate IDs), but **weights may have duplicates**; include cases with many equal weights to test sum handling.
+- **Reversal-sensitive sequences**:
+  - Move a block lift→cart (reverses), then unload that entire block cart→lift (reverses again) and verify the block’s order is restored—good for catching “forgot reversal” mistakes.
+
+### 3) Stress conditions (worst-case patterns)
+- **High total moved volume**:
+  - Repeated commands that often move large prefixes of the lift (e.g., frequently calling a deep crate that is currently on the lift).
+  - Interleave with unloads that restore enough crates to enable another large `C`.
+- **Many small operations**:
+  - Long runs of `U 1` after a big call, or alternating `C`/`U` frequently, to stress top-updating logic.
+- **Many no-ops**:
+  - Many `C x` where `x` is usually in the cart (should stay correct and fast).
+  - Many `U 0` sprinkled in.
+
+### 4) Common implementation mistakes to target
+- **Off-by-one in `C x`**: must move crate `x` *and* all crates above it (not stopping before/after).
+- **Wrong direction / reversal errors**:
+  - Misinterpreting `a1..an` as bottom-to-top.
+  - Not accounting that multi-crate transfers reverse order.
+- **Incorrect membership tracking**:
+  - You cannot rely on initial positions; crates can return to the lift after unloads.
+  - Must correctly determine whether `x` is currently on lift vs cart.
+- **Underflow/over-unload bugs**: ensure `min(k, cart_size)` is applied.
+- **Integer overflow**: moved mass sums need 64-bit (`long long`).
+
+### 5) Invalid input
+- Not applicable: inputs are guaranteed valid by the statement. The closest “corner-valid” case is `U 0` and `k > cart_size`, which must be handled gracefully.

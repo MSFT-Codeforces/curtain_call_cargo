@@ -1,0 +1,106 @@
+
+You are an expert competitive programmer. 
+You will be provided with a problem statement, first analyze the problem, then provide your solution in C++. 
+Consider edge cases, time complexity, and space complexity. 
+Make sure your solution handles all constraints mentioned in the problem. 
+Your final solution should be a complete, compilable C++ program in a cpp codeblock.
+
+**Curtain Call Cargo**
+
+There are $n$ crates labeled $1$ to $n$. Crate $i$ has mass $w_i$.
+
+You have two vertical LIFO containers (stacks):
+
+- **Lift**: you can only take from the top.
+- **Cart**: also a stack.
+
+Initially, the cart is empty, and all crates are on the lift in a known order from top to bottom:
+$$
+a_1, a_2, \dots, a_n
+$$
+where $(a_1,\dots,a_n)$ is a permutation of $1..n$.
+
+You must process $m$ commands of the following types:
+
+- **`C x` (call)**:  
+  If crate $x$ is currently on the lift, remove crate $x$ and all crates above it from the lift (from top to bottom), and place them onto the top of the cart one by one.  
+  If crate $x$ is not on the lift (i.e., it is already on the cart), do nothing.
+
+- **`U k` (unload)**:  
+  Take up to $k$ crates from the top of the cart and place them onto the top of the lift one by one.  
+  If the cart has fewer than $k$ crates, unload all of them.
+
+For each command, output:
+
+1. the number of moved crates
+2. the total mass of moved crates
+
+Note: Moving crates one-by-one from one stack to another reverses their order.
+
+**Input Format:-**
+
+The first line contains two integers $n$ and $m$ ($1 \le n,m \le 2 \cdot 10^5$).  
+The second line contains $n$ integers $a_1,\dots,a_n$ describing the lift order from top to bottom (a permutation of $1..n$).  
+The third line contains $n$ integers $w_1,\dots,w_n$ ($1 \le w_i \le 10^9$) describing crate masses.  
+The next $m$ lines each contain one command:
+
+- `C x` where $1 \le x \le n$, or
+- `U k` where $0 \le k \le 2 \cdot 10^5$.
+
+**Output Format:-**
+
+Print $m$ lines. Each line should contain:
+```
+moved_count moved_mass_sum
+```
+
+**Constraints:-**
+
+- $1 \le n,m \le 2 \cdot 10^5$
+- $(a_1,\dots,a_n)$ is a permutation of $1..n$
+- $1 \le w_i \le 10^9$
+- $0 \le k \le 2 \cdot 10^5$
+- $1 \le x \le n$
+
+**Examples:-**
+ - **Input:**
+```
+5 6
+3 1 5 2 4
+10 20 30 40 50
+C 5
+C 4
+C 1
+U 2
+U 10
+C 2
+```
+
+ - **Output:**
+```
+3 90
+2 60
+0 0
+2 60
+3 90
+4 110
+```
+
+ - **Input:**
+```
+3 4
+1 2 3
+5 6 7
+U 1
+C 2
+U 1
+C 1
+```
+
+ - **Output:**
+```
+0 0
+2 11
+1 6
+0 0
+```
